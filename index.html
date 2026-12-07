@@ -48,7 +48,7 @@ tr.grp td{border-top:2px solid #c9d1de}
 td.zero{background:#fce4d6}
 td.fl{color:var(--warn)}
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px}
-.pill.in{background:var(--okbg);color:var(--ok)}.pill.ig{background:#eef0f3;color:var(--mute)}.pill.bad{background:var(--badbg);color:var(--bad)}
+.pill.ng{background:#e8eefb;color:#1f4fa0}.pill.in{background:var(--okbg);color:var(--ok)}.pill.ig{background:#eef0f3;color:var(--mute)}.pill.bad{background:var(--badbg);color:var(--bad)}
 .hidden{display:none}
 .unitinfo{margin-top:6px;font-size:12px}
 .unitinfo .bad{color:var(--bad)}
@@ -59,7 +59,7 @@ footer{color:var(--mute);font-size:12px;text-align:center}
 <body>
 <header>
   <h1>ניפוק פערי ספירה למרכזי עלות</h1>
-  <p>קלט: קובץ מלאי לאחר ספירה (עם עמודות ספירה ופער) · פלט: קובץ טעינה ל-ZMZ_MM_GI_DEPT_FILE (ניפוק למרכז עלות). הכלי פועל מקומית, ללא אינטרנט – הקבצים לא יוצאים מהמחשב.</p>
+  <p>קלט: קובץ מלאי לאחר ספירה (עם עמודות ספירה ופער) · פלט: קובץ טעינה ל-ZMZ_MM_GI_DEPT_FILE (ניפוק למרכז עלות) לפער חיובי, וקובץ נפרד באותו פורמט לפער שלילי. הכלי פועל מקומית, ללא אינטרנט – הקבצים לא יוצאים מהמחשב.</p>
 </header>
 <main>
   <div class="row">
@@ -82,7 +82,7 @@ footer{color:var(--mute);font-size:12px;text-align:center}
         <label><input type="checkbox" id="optCompute"> לחשב פער ריק מתוך כמות במחשב − ספירה</label>
         <label>סימון פער גדול מ- <input type="number" id="optBig" value="50" min="1" max="1000">% מהמלאי</label>
       </div>
-      <p class="small">רק חומרים עם פער &gt; 0 מחולקים. פער ≤ 0 לא נכלל. פער ריק או לא מספרי מסומן ולא נכלל.<br>
+      <p class="small">פער &gt; 0 → קובץ טעינה · פער &lt; 0 → קובץ נפרד (אותו פורמט, כמות בערך מוחלט) · פער = 0 לא נכלל · פער ריק/לא מספרי מסומן ולא נכלל.<br>
       חלוקה שווה במספרים שלמים · שארית: ‎+1 ליחידות לפי סדר הרשימה · שבר: ליחידה הראשונה בלבד.</p>
     </section>
   </div>
@@ -93,12 +93,14 @@ footer{color:var(--mute);font-size:12px;text-align:center}
     <div class="stats" id="stats" style="margin-top:12px"></div>
     <div class="btns" style="margin-top:14px">
       <button class="btn" id="dlLoad">הורדת קובץ טעינה (ניפוק למרכז עלות)</button>
+      <button class="btn" id="dlNeg">הורדת קובץ פער שלילי</button>
       <button class="btn sec" id="dlReport">הורדת דוח בקרה</button>
       <label class="small hidden" id="forceWrap"><input type="checkbox" id="force"> להוריד למרות קודי יחידה כפולים</label>
     </div>
     <div style="margin-top:16px">
       <div class="tabs" id="tabs">
         <button class="tab on" data-t="load">קובץ טעינה</button>
+        <button class="tab" data-t="neg">פער שלילי</button>
         <button class="tab" data-t="dist">חלוקה מלאה</button>
         <button class="tab" data-t="flags">סימונים</button>
         <button class="tab" data-t="ign">לא נכללו</button>
@@ -108,7 +110,7 @@ footer{color:var(--mute);font-size:12px;text-align:center}
     </div>
   </section>
   <section class="card hidden" id="errCard"><div class="banner bad" id="errMsg"></div></section>
-  <footer>הנחה: פער = כמות במחשב − ספירה (פער חיובי = חוסר על המדף שיש לנפק). פורמט הפלט: חומר | כמות | יחידת מידה | מרכז עלות | אצוות SAP.</footer>
+  <footer>הנחה: פער = כמות במחשב − ספירה (פער חיובי = חוסר על המדף; פער שלילי = עודף). פורמט הפלט: חומר | כמות | יחידת מידה | מרכז עלות | אצוות SAP.</footer>
 </main>
 
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -235,34 +237,38 @@ var GapCore = (function () {
         else if (g > 0 && !cOk) x.flags.push("ספירה ריקה");
       }
       if (typeof x.cnt === "number" && x.cnt < 0) x.flags.push("ספירה שלילית");
-      if (isNum && g > 0) {
-        if (Math.abs(g - Math.floor(g + 1e-9)) > 1e-9) x.flags.push("כמות שברית" + (x.uom === "EA" ? " ב-EA" : ""));
-        if (g < N) x.flags.push("פער<מס׳ יחידות (חלק מקבלות 0)");
-        if (typeof x.book === "number" && x.book > 0 && g / x.book > (opts.bigPct || 0.5)) x.flags.push("פער>" + Math.round((opts.bigPct || 0.5) * 100) + "% מהמלאי");
+      if (isNum && g !== 0) {
+        var a = Math.abs(g);
+        if (Math.abs(a - Math.floor(a + 1e-9)) > 1e-9) x.flags.push("כמות שברית" + (x.uom === "EA" ? " ב-EA" : ""));
+        if (a < N) x.flags.push("פער<מס׳ יחידות (חלק מקבלות 0)");
+        if (typeof x.book === "number" && x.book > 0 && a / x.book > (opts.bigPct || 0.5)) x.flags.push("פער>" + Math.round((opts.bigPct || 0.5) * 100) + "% מהמלאי");
       }
-      x.status = !x.mat ? "skip" : !isNum ? "invalid" : g > 0 ? "included" : "ignored";
+      x.status = !x.mat ? "skip" : !isNum ? "invalid" : g > 0 ? "included" : g < 0 ? "negative" : "ignored";
     });
 
-    var totalGap = 0, totalAlloc = 0;
-    mats.forEach(function (x) {
-      if (x.status !== "included") return;
-      var q = x.gap, qi = Math.floor(q + 1e-9), frac = r6(q - qi);
+    function split(x, q, dist, load) {
+      var qi = Math.floor(q + 1e-9), frac = r6(q - qi);
       var base = Math.floor(qi / N), R = qi - base * N, sum = 0;
-      totalGap += q;
       for (var i = 1; i <= N; i++) {
         var v = r6(base + (i <= R ? 1 : 0) + (i === 1 ? frac : 0));
         sum += v;
-        out.dist.push({ mat: x.mat, desc: x.desc, unit: units[i - 1], qty: v, uom: x.uom });
-        if (v > 0) out.load.push({ mat: x.mat, qty: v, uom: x.uom, unit: units[i - 1] });
+        dist.push({ mat: x.mat, desc: x.desc, unit: units[i - 1], qty: v, uom: x.uom });
+        if (v > 0) load.push({ mat: x.mat, qty: v, uom: x.uom, unit: units[i - 1] });
       }
       x.allocCheck = Math.abs(r6(sum) - q) < 1e-6 ? "OK" : "MISMATCH";
-      totalAlloc += sum;
+      return sum;
+    }
+    var totalGap = 0, totalAlloc = 0, negGap = 0, negAlloc = 0;
+    out.negDist = []; out.negLoad = [];
+    mats.forEach(function (x) {
+      if (x.status === "included") { totalGap += x.gap; totalAlloc += split(x, x.gap, out.dist, out.load); }
+      else if (x.status === "negative") { var q = r6(-x.gap); negGap += q; negAlloc += split(x, q, out.negDist, out.negLoad); }
     });
     out.materials = mats;
     var c = function (st) { return mats.filter(function (x) { return x.status === st; }).length; };
     var cf = function (s) { return mats.filter(function (x) { return x.flags.some(function (f) { return f.indexOf(s) === 0; }); }).length; };
     out.summary = {
-      inFile: mats.length, included: c("included"), ignored: c("ignored"),
+      inFile: mats.length, included: c("included"), negative: c("negative"), zero: c("ignored"), ignored: c("ignored") + c("negative"),
       invalid: c("invalid") + c("skip"), units: N, dupUnits: pu.warnings.length,
       dupMat: cf("חומר כפול"), mismatch: cf("פער≠"), noCount: cf("ספירה ריקה"),
       fractional: cf("כמות שברית"), lessThanN: cf("פער<"), big: cf("פער>"),
@@ -270,6 +276,9 @@ var GapCore = (function () {
       distRows: out.dist.length, loadRows: out.load.length,
       totalGap: r6(totalGap), totalAlloc: r6(totalAlloc),
       totalCheck: Math.abs(r6(totalGap) - r6(totalAlloc)) < 1e-6 ? "OK" : "MISMATCH",
+      negDistRows: out.negDist.length, negLoadRows: out.negLoad.length,
+      negGap: r6(negGap), negAlloc: r6(negAlloc),
+      negCheck: Math.abs(r6(negGap) - r6(negAlloc)) < 1e-6 ? "OK" : "MISMATCH",
       matCheckFail: mats.filter(function (x) { return x.allocCheck === "MISMATCH"; }).length
     };
     return out;
@@ -340,8 +349,8 @@ function compute(){
 function renderSummary(){
   var s=state.res.summary,crit=[],warn=[];
   if(s.dupUnits)crit.push("קודי יחידה כפולים ברשימה ("+s.dupUnits+") – כל מופע מקבל חלק משלו. מומלץ ללחוץ 'הסרת כפילויות'.");
-  if(s.totalCheck!=="OK"||s.matCheckFail)crit.push("סכום החלוקה אינו תואם את סך הפער!");
-  if(s.included===0)crit.push("אין חומרים עם פער > 0 – לא נוצרו שורות לטעינה.");
+  if(s.totalCheck!=="OK"||s.negCheck!=="OK"||s.matCheckFail)crit.push("סכום החלוקה אינו תואם את סך הפער!");
+  if(s.included===0&&s.negative===0)crit.push("אין חומרים עם פער שונה מ-0 – לא נוצרו שורות.");
   if(s.invalid)warn.push(s.invalid+" חומרים עם פער ריק/לא מספרי – לא נכללו");
   if(s.dupMat)warn.push(s.dupMat+" שורות עם קוד חומר כפול");
   if(s.mismatch)warn.push(s.mismatch+" חומרים שבהם פער ≠ כמות במחשב − ספירה");
@@ -354,12 +363,14 @@ function renderSummary(){
   var h="";
   if(crit.length)h+="<div class='banner bad'><b>לטיפול לפני טעינה:</b><ul>"+crit.map(function(x){return"<li>"+x+"</li>"}).join("")+"</ul></div>";
   if(warn.length)h+="<div class='banner warn' style='margin-top:8px'><b>סימונים לבדיקה</b> (הנתונים לא תוקנו – ראו לשונית 'סימונים'):<ul>"+warn.map(function(x){return"<li>"+x+"</li>"}).join("")+"</ul></div>";
-  if(!crit.length)h+="<div class='banner ok' style='margin-top:8px'>✓ בדיקת סכום: חולקו "+fmt(s.totalAlloc)+" = סך הפער "+fmt(s.totalGap)+" · כל החומרים מאוזנים.</div>";
+  if(!crit.length)h+="<div class='banner ok' style='margin-top:8px'>✓ בדיקת סכום – פער חיובי: חולקו "+fmt(s.totalAlloc)+" = "+fmt(s.totalGap)+" · פער שלילי: חולקו "+fmt(s.negAlloc)+" = "+fmt(s.negGap)+" · כל החומרים מאוזנים.</div>";
   $("banner").innerHTML=h;
-  var st=[["חומרים בקובץ",s.inFile],["מחולקים (פער>0)",s.included],["לא נכללו (פער≤0)",s.ignored],["פער ריק/לא תקין",s.invalid,1],["יחידות",s.units],["שורות בקובץ טעינה",s.loadRows],['סה"כ כמות לניפוק',s.totalAlloc]];
+  var st=[["חומרים בקובץ",s.inFile],["פער > 0 (קובץ טעינה)",s.included],["פער < 0 (קובץ נפרד)",s.negative],["פער = 0 (לא נכלל)",s.zero],["פער ריק/לא תקין",s.invalid,1],["יחידות",s.units],["שורות בקובץ טעינה",s.loadRows],['סה"כ כמות לניפוק',s.totalAlloc],["שורות בקובץ פער שלילי",s.negLoadRows],['סה"כ כמות פער שלילי',s.negAlloc]];
   $("stats").innerHTML=st.map(function(x){return"<div class='stat"+(x[2]&&x[1]?" flag":"")+"'><div class='v'>"+fmt(x[1])+"</div><div class='l'>"+x[0]+"</div></div>"}).join("");
   var dup=s.dupUnits>0;$("forceWrap").classList.toggle("hidden",!dup);
-  $("dlLoad").disabled=(dup&&!$("force").checked)||s.loadRows===0||s.totalCheck!=="OK";
+  var block=(dup&&!$("force").checked)||s.matCheckFail>0;
+  $("dlLoad").disabled=block||s.loadRows===0||s.totalCheck!=="OK";
+  $("dlNeg").disabled=block||s.negLoadRows===0||s.negCheck!=="OK";
 }
 $("force").onchange=function(){renderSummary()};
 
@@ -367,21 +378,23 @@ document.querySelectorAll(".tab").forEach(function(b){b.onclick=function(){docum
 var LIM=1500;
 function renderTable(){
   var r=state.res,t=state.tab,h="",n=0,note="";
-  if(t==="load"){
+  if(t==="load"||t==="neg"){
+    var L=t==="load"?r.load:r.negLoad;
     h="<tr><th>חומר</th><th>כמות</th><th>יחידת מידה</th><th>מרכז עלות</th><th>אצוות SAP</th></tr>";
-    var prev=null;r.load.slice(0,LIM).forEach(function(x){h+="<tr"+(prev!==null&&prev!==x.mat?" class='grp'":"")+"><td>"+esc(x.mat)+"</td><td>"+fmt(x.qty)+"</td><td>"+esc(x.uom)+"</td><td>"+esc(x.unit)+"</td><td></td></tr>";prev=x.mat});n=r.load.length;
-    note="זהו בדיוק תוכן קובץ הטעינה (ללא שורות עם כמות 0).";
+    var prev=null;L.slice(0,LIM).forEach(function(x){h+="<tr"+(prev!==null&&prev!==x.mat?" class='grp'":"")+"><td>"+esc(x.mat)+"</td><td>"+fmt(x.qty)+"</td><td>"+esc(x.uom)+"</td><td>"+esc(x.unit)+"</td><td></td></tr>";prev=x.mat});n=L.length;
+    note=t==="load"?"זהו בדיוק תוכן קובץ הטעינה לפער חיובי (ללא שורות עם כמות 0).":"זהו בדיוק תוכן קובץ הפער השלילי – הכמויות בערך מוחלט, מחולקות באותם כללים (ללא שורות עם כמות 0).";
   }else if(t==="dist"){
-    h="<tr><th>חומר</th><th>תיאור חומר</th><th>מרכז עלות</th><th>כמות</th></tr>";
-    var prev2=null;r.dist.slice(0,LIM).forEach(function(x){h+="<tr"+(prev2!==null&&prev2!==x.mat?" class='grp'":"")+"><td>"+esc(x.mat)+"</td><td>"+esc(x.desc)+"</td><td>"+esc(x.unit)+"</td><td class='"+(x.qty===0?"zero":"")+"'>"+fmt(x.qty)+"</td></tr>";prev2=x.mat});n=r.dist.length;
-    note="כולל יחידות שמקבלות 0 (מסומנות בכתום) – הן לא נכנסות לקובץ הטעינה.";
+    h="<tr><th>סוג</th><th>חומר</th><th>תיאור חומר</th><th>מרכז עלות</th><th>כמות</th></tr>";
+    var D=r.dist.map(function(x){x.k="+";return x}).concat(r.negDist.map(function(x){x.k="−";return x}));
+    var prev2=null;D.slice(0,LIM).forEach(function(x){h+="<tr"+(prev2!==null&&prev2!==x.mat?" class='grp'":"")+"><td>"+(x.k==="+"?"<span class='pill in'>פער חיובי</span>":"<span class='pill ng'>פער שלילי</span>")+"</td><td>"+esc(x.mat)+"</td><td>"+esc(x.desc)+"</td><td>"+esc(x.unit)+"</td><td class='"+(x.qty===0?"zero":"")+"'>"+fmt(x.qty)+"</td></tr>";prev2=x.mat});n=D.length;
+    note="כולל יחידות שמקבלות 0 (מסומנות בכתום) – הן לא נכנסות לקבצי הטעינה.";
   }else{
-    var list=t==="flags"?r.materials.filter(function(x){return x.flags.length}):r.materials.filter(function(x){return x.status!=="included"});
+    var list=t==="flags"?r.materials.filter(function(x){return x.flags.length}):r.materials.filter(function(x){return x.status!=="included"&&x.status!=="negative"});
     h="<tr><th>שורה</th><th>חומר</th><th>תיאור חומר</th><th>כמות במחשב</th><th>ספירה</th><th>פער</th><th>סטטוס</th><th>סימונים</th></tr>";
     list.slice(0,LIM).forEach(function(x){
-      var st=x.status==="included"?"<span class='pill in'>מחולק</span>":x.status==="ignored"?"<span class='pill ig'>פער ≤ 0</span>":"<span class='pill bad'>לא תקין</span>";
+      var st=x.status==="included"?"<span class='pill in'>פער חיובי</span>":x.status==="negative"?"<span class='pill ng'>פער שלילי</span>":x.status==="ignored"?"<span class='pill ig'>פער = 0</span>":"<span class='pill bad'>לא תקין</span>";
       h+="<tr><td>"+x.line+"</td><td>"+esc(x.mat)+"</td><td>"+esc(x.desc)+"</td><td>"+fmt(x.book==null?"":x.book)+"</td><td>"+fmt(x.cnt==null?"":x.cnt)+"</td><td>"+(typeof x.gap==="number"&&!isNaN(x.gap)?fmt(x.gap):esc(x.gapRaw))+"</td><td>"+st+"</td><td class='fl'>"+esc(x.flags.join(" · "))+"</td></tr>"});
-    n=list.length;note=t==="flags"?"החומרים המסומנים לא תוקנו – יש לבדוק אותם ידנית.":"חומרים שלא חולקו: פער ≤ 0, או פער ריק/לא מספרי.";
+    n=list.length;note=t==="flags"?"החומרים המסומנים לא תוקנו – יש לבדוק אותם ידנית.":"חומרים שלא נכללו באף קובץ: פער = 0, או פער ריק/לא מספרי.";
   }
   $("tbl").innerHTML=h;
   $("tblNote").textContent=(n>LIM?"מוצגות "+LIM+" שורות מתוך "+n+". ":n+" שורות. ")+note;
@@ -391,27 +404,32 @@ function renderTable(){
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function textCells(ws,cols,nrows){cols.forEach(function(c){for(var r=1;r<=nrows;r++){var a=XLSX.utils.encode_cell({r:r,c:c}),cell=ws[a];if(cell){cell.t="s";cell.v=String(cell.v);cell.z="@"}}})}
 function rtlBook(wb,n){wb.Workbook={Views:[{RTL:true}],Sheets:[]};for(var i=0;i<n;i++)wb.Workbook.Sheets.push({})}
-$("dlLoad").onclick=function(){
-  var r=state.res,aoa=[["חומר","כמות","יחידת מידה","מרכז עלות","אצוות SAP"]];
-  r.load.forEach(function(x){aoa.push([x.mat,x.qty,x.uom,x.unit,null])});
-  var ws=XLSX.utils.aoa_to_sheet(aoa);textCells(ws,[0,3],r.load.length);
+function writeLoad(L,name){
+  var aoa=[["חומר","כמות","יחידת מידה","מרכז עלות","אצוות SAP"]];
+  L.forEach(function(x){aoa.push([x.mat,x.qty,x.uom,x.unit,null])});
+  var ws=XLSX.utils.aoa_to_sheet(aoa);textCells(ws,[0,3],L.length);
   ws["!cols"]=[{wch:12},{wch:10},{wch:11},{wch:13},{wch:11}];
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Sheet1");rtlBook(wb,1);
-  XLSX.writeFile(wb,"ניפוק למרכז עלות - "+today()+".xlsx");
-};
+  XLSX.writeFile(wb,name+" - "+today()+".xlsx");
+}
+$("dlLoad").onclick=function(){writeLoad(state.res.load,"ניפוק למרכז עלות")};
+$("dlNeg").onclick=function(){writeLoad(state.res.negLoad,"פער שלילי - מרכז עלות")};
 $("dlReport").onclick=function(){
   var r=state.res,s=r.summary,wb=XLSX.utils.book_new();
-  var sum=[["בדיקה","תוצאה"],["קובץ קלט",state.fileName],["תאריך הפקה",today()],["חומרים בקובץ",s.inFile],["מחולקים (פער>0)",s.included],["לא נכללו (פער≤0)",s.ignored],["פער ריק/לא מספרי",s.invalid],["מספר יחידות",s.units],["קודי יחידה כפולים",s.dupUnits],["חומרים כפולים (שורות)",s.dupMat],["פער ≠ מחשב−ספירה",s.mismatch],["פער>0 עם ספירה ריקה",s.noCount],["ספירה שלילית",s.negCount],["כמויות שבריות",s.fractional],["פער < מס׳ יחידות",s.lessThanN],["פער גדול ביחס למלאי",s.big],["פער שחושב אוטומטית",s.computed],["שורות בטבלת חלוקה",s.distRows],["שורות בקובץ טעינה",s.loadRows],['סה"כ פער לחלוקה',s.totalGap],['סה"כ חולק',s.totalAlloc],["בדיקת סכום",s.totalCheck],["חומרים שבדיקתם נכשלה",s.matCheckFail],[],["הנחה","פער = כמות במחשב − ספירה; רק פער > 0 מחולק"],["כלל חלוקה","שווה בשלמים; שארית +1 לפי סדר היחידות; שבר ליחידה הראשונה"]];
+  var sum=[["בדיקה","תוצאה"],["קובץ קלט",state.fileName],["תאריך הפקה",today()],["חומרים בקובץ",s.inFile],["פער > 0 (קובץ טעינה)",s.included],["פער < 0 (קובץ פער שלילי)",s.negative],["פער = 0 (לא נכלל)",s.zero],["פער ריק/לא מספרי",s.invalid],["מספר יחידות",s.units],["קודי יחידה כפולים",s.dupUnits],["חומרים כפולים (שורות)",s.dupMat],["פער ≠ מחשב−ספירה",s.mismatch],["פער>0 עם ספירה ריקה",s.noCount],["ספירה שלילית",s.negCount],["כמויות שבריות",s.fractional],["פער < מס׳ יחידות",s.lessThanN],["פער גדול ביחס למלאי",s.big],["פער שחושב אוטומטית",s.computed],["שורות בטבלת חלוקה",s.distRows],["שורות בקובץ טעינה",s.loadRows],['סה"כ פער לחלוקה',s.totalGap],['סה"כ חולק',s.totalAlloc],["בדיקת סכום",s.totalCheck],["שורות בקובץ פער שלילי",s.negLoadRows],['סה"כ פער שלילי (ערך מוחלט)',s.negGap],['סה"כ חולק – פער שלילי',s.negAlloc],["בדיקת סכום – פער שלילי",s.negCheck],["חומרים שבדיקתם נכשלה",s.matCheckFail],[],["הנחה","פער = כמות במחשב − ספירה; פער > 0 → קובץ טעינה; פער < 0 → קובץ נפרד (ערך מוחלט); פער = 0 לא נכלל"],["כלל חלוקה","שווה בשלמים; שארית +1 לפי סדר היחידות; שבר ליחידה הראשונה"]];
   var w1=XLSX.utils.aoa_to_sheet(sum);w1["!cols"]=[{wch:30},{wch:40}];
   var d=[["חומר","תיאור חומר","מרכז עלות","כמות"]];r.dist.forEach(function(x){d.push([x.mat,x.desc,x.unit,x.qty])});
   var dl=d.length;d.push([]);d.push(['סה"כ חולק',null,null,s.totalAlloc]);d.push(['סה"כ פער מקורי',null,null,s.totalGap]);d.push(["בדיקה",null,null,s.totalCheck]);
   var w2=XLSX.utils.aoa_to_sheet(d);textCells(w2,[0,2],dl-1);w2["!cols"]=[{wch:12},{wch:42},{wch:13},{wch:10}];
   var m=[["שורה בקובץ","חומר","תיאור חומר","יחידת מידה","כמות במחשב","ספירה","פער","סטטוס","בדיקת חלוקה","סימונים"]];
-  r.materials.forEach(function(x){m.push([x.line,x.mat,x.desc,x.uom,x.book,x.cnt,typeof x.gap==="number"&&!isNaN(x.gap)?x.gap:(x.gapRaw==null?null:String(x.gapRaw)),x.status==="included"?"מחולק":x.status==="ignored"?"פער ≤ 0 – לא נכלל":"לא תקין – לא נכלל",x.allocCheck||"",x.flags.join("; ")])});
+  r.materials.forEach(function(x){m.push([x.line,x.mat,x.desc,x.uom,x.book,x.cnt,typeof x.gap==="number"&&!isNaN(x.gap)?x.gap:(x.gapRaw==null?null:String(x.gapRaw)),x.status==="included"?"פער חיובי – קובץ טעינה":x.status==="negative"?"פער שלילי – קובץ נפרד":x.status==="ignored"?"פער = 0 – לא נכלל":"לא תקין – לא נכלל",x.allocCheck||"",x.flags.join("; ")])});
   var w3=XLSX.utils.aoa_to_sheet(m);textCells(w3,[1],r.materials.length);w3["!cols"]=[{wch:9},{wch:12},{wch:42},{wch:9},{wch:11},{wch:9},{wch:9},{wch:20},{wch:11},{wch:50}];w3["!autofilter"]={ref:"A1:J"+(r.materials.length+1)};
+  var nd=[["חומר","תיאור חומר","מרכז עלות","כמות"]];r.negDist.forEach(function(x){nd.push([x.mat,x.desc,x.unit,x.qty])});
+  var ndl=nd.length;nd.push([]);nd.push(['סה"כ חולק',null,null,s.negAlloc]);nd.push(['סה"כ פער שלילי (ערך מוחלט)',null,null,s.negGap]);nd.push(["בדיקה",null,null,s.negCheck]);
+  var w5=XLSX.utils.aoa_to_sheet(nd);textCells(w5,[0,2],ndl-1);w5["!cols"]=[{wch:12},{wch:42},{wch:13},{wch:10}];
   var u=[["#","מרכז עלות"]];r.units.forEach(function(x,i){u.push([i+1,x])});var w4=XLSX.utils.aoa_to_sheet(u);textCells(w4,[1],r.units.length);
-  XLSX.utils.book_append_sheet(wb,w1,"סיכום");XLSX.utils.book_append_sheet(wb,w2,"חלוקה");XLSX.utils.book_append_sheet(wb,w3,"חומרים וסימונים");XLSX.utils.book_append_sheet(wb,w4,"יחידות");
-  rtlBook(wb,4);XLSX.writeFile(wb,"דוח בקרה - "+(state.fileName||"מלאי")+" - "+today()+".xlsx");
+  XLSX.utils.book_append_sheet(wb,w1,"סיכום");XLSX.utils.book_append_sheet(wb,w2,"חלוקה – פער חיובי");XLSX.utils.book_append_sheet(wb,w5,"חלוקה – פער שלילי");XLSX.utils.book_append_sheet(wb,w3,"חומרים וסימונים");XLSX.utils.book_append_sheet(wb,w4,"יחידות");
+  rtlBook(wb,5);XLSX.writeFile(wb,"דוח בקרה - "+(state.fileName||"מלאי")+" - "+today()+".xlsx");
 };
 refreshUnits();
 })();
